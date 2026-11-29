@@ -24,6 +24,7 @@ curl -sS -D - -o /dev/null "https://dl-staging.<domain>/releases/latest/version.
 - Set `PUBLIC_DL_ORIGIN` per environment (`production`: `https://dl.<domain>`, `preview`: `https://dl-staging.<domain>`).
 - Create two Pages Deploy Hooks (`ci-staging` targeting `staging`, `ci-production` targeting `main`) and store them as `CF_PAGES_DEPLOY_HOOK` in the matching GitHub Environment.
 - Use Pages `_redirects` to preserve short URLs (`/install.sh` → `302` → `https://dl.<domain>/install.sh`), while defaulting internal download URLs inside install scripts directly to `https://dl.<domain>`.
+- **Staging install script gotcha:** When uploading `install.sh` / `install.ps1` to the `staging` R2 bucket, stamp `https://dl.<domain>` → `${BASE_URL}` (`https://dl-staging.<domain>`) in staged copies before upload so `curl -fsSL https://staging.<domain>/install.sh | sh` resolves `version.txt` and archives from staging instead of production.
 
 ## 3. GitHub Environments & Tag Protection
 
