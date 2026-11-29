@@ -38,15 +38,10 @@
      5. Move `bin/<app>-<arch>-installer.exe` to `dist/<App>_<version>_windows_<arch>_setup.exe`
      6. Sign and verify `dist/<App>_<version>_windows_<arch>_setup.exe`
 
-## 4. `signtool` Invocation & Verification
+## 4. Headless CI Signing (`super-simply-sign` + `signtool verify /pa /v`) & NSIS
 
-Locate `signtool.exe` under `C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe`, sign with SHA-256 + RFC 3161 timestamp, and always verify with `/pa`:
-
-```powershell
-& $signtool sign /sha1 $env:CERTUM_CERT_SHA1 /fd sha256 /tr http://time.certum.pl /td sha256 $file
-& $signtool verify /pa /v $file
-```
-
-Notes for CI security:
-- Mask generated TOTP codes with `Write-Host "::add-mask::$code"` and never log the code or `CERTUM_OTP_URI`.
-- Because SimplySign Desktop is a virtual smart card client exposing the cloud cert to `Cert:\CurrentUser\My`, validate the exact headless SimplySign authentication method on a `staging` runner once the certificate is issued (SimplySign Desktop CLI/session vs headless cloud-signing bridge) before cutting the first `production` release.
+- **Avoid Chocolatey for NSIS on `windows-latest`:** Chocolatey's V2 feed frequently throws `504 Gateway Timeout`. Download portable `nsis-3.11.zip` directly via `curl.exe -fsSL --retry 5` from SourceForge into `${RUNNER_TEMP}\nsis`, add it to `$GITHUB_PATH`, and assert `& "$nsisDir\makensis.exe" /VERSION` in the same step.
+- **Headless Certum signing without SimplySign Desktop GUI:** Use a commit-SHA-pinned pure-HTTPS Certum client (`IvanHanloth/super-simply-sign`, Node 24, talks directly to `https://cloudsign.webnotarius.pl` and `http://time.certum.pl/`, supports full `otpauth://` URIs, and automatically retries on the next 30-second TOTP window when two signing steps occur within 30s).
+- **Serialize multi-arch Windows matrix (`max-parallel: 1`):** Certum burns each 30-second TOTP code on first use; running `amd64` and `arm64` jobs in parallel causes TOTP replay collisions.
+- **Always verify independently with official `signtool.exe`:** Locate `signtool.exe` under `C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe`, run `signtool verify /pa /v $file`, and assert via `Get-AuthenticodeSignature` that `Status == 'Valid'`, `TimeStamperCertificate` is present, and `SignerCertificate.Thumbprint -ieq $env:CERTUM_CERT_SHA1`.
+- **Remember `uses:` paths are repo-relative:** Even when `defaults.run.working-directory` is set to a subdirectory, `uses:` actions resolve `files:` relative to the repository root.

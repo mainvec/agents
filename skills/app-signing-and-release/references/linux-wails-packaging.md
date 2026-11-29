@@ -2,24 +2,23 @@
 
 ## 1. Runner Strategy: Native `amd64` + Native `arm64`
 
-- **`linux/amd64`:** Build on your self-hosted Linux x64 runner (or `ubuntu-24.04`).
-- **`linux/arm64`:** Use GitHub's standard **`ubuntu-24.04-arm`** runner (supported on GitHub Team/Enterprise private repos; uses included monthly minutes).
+- **`linux/amd64` & `linux/arm64`:** Build both on GitHub-hosted Ubuntu 24.04 (`ubuntu-24.04` for `amd64` and `ubuntu-24.04-arm` for `arm64` — both supported on GitHub Team/Enterprise private repos). Rootless self-hosted Linux containers without `sudo` cannot `apt-get install` extra AppImage dependencies at runtime; keep self-hosted runners for PR CI, CLI GoReleaser, and R2 publish jobs.
 - **Why not cross-compile `arm64` on an `x64` host:**
   1. Wails v3 on Linux links GTK4 + WebKitGTK 6.0 via CGO (`libgtk-4-dev`, `libwebkitgtk-6.0-dev`).
   2. `wails3 generate appimage` inspects `runtime.GOARCH`, invokes `ldd` on the built binary, walks `/usr/lib` for `WebKitWebProcess` / `WebKitNetworkProcess` / `libwebkitgtkinjectedbundle.so`, and executes `linuxdeploy-<arch>.AppImage --appimage-extract-and-run`.
-  3. Native `ubuntu-24.04-arm` runs the exact same steps as `amd64` in ~2–3 minutes without QEMU or Docker-in-Docker fragility.
+  3. Native `ubuntu-24.04-arm` runs the exact same steps as `amd64` in ~3–6 minutes without QEMU or Docker-in-Docker fragility.
 
-In GitHub Actions, drive both runners from one matrix with `fromJSON`:
+In GitHub Actions, drive both runners from one clean matrix:
 ```yaml
-runs-on: ${{ fromJSON(matrix.runner) }}
+runs-on: ${{ matrix.runner }}
 strategy:
   fail-fast: false
   matrix:
     include:
       - arch: amd64
-        runner: '["self-hosted","linux","x64","<label>"]'
+        runner: ubuntu-24.04
       - arch: arm64
-        runner: '"ubuntu-24.04-arm"'
+        runner: ubuntu-24.04-arm
 ```
 
 ## 2. Required Ubuntu 24.04 Packages (GTK4 + `linuxdeploy-plugin-gtk`)
@@ -47,12 +46,13 @@ Note: `wails3 generate appimage` runs `linuxdeploy` with `--appimage-extract-and
 2. **Debian prerelease versioning (`~` + `version_schema: none`):**
    - Convert semver hyphens to tildes: `DEB_VERSION="${SEMVER//-/\~}"` (e.g. `0.1.1-ea.1-rc.1` → `0.1.1~ea.1~rc.1`). In `dpkg`, `~` sorts before the empty string so prereleases upgrade cleanly to `0.1.1`.
    - Set `version_schema: none` in `nfpm.yaml` so `nfpm` accepts the tilde version verbatim instead of trying to re-parse it as strict semver.
-3. **Architecture & verification:**
+3. **Architecture & verification (avoid `SIGPIPE` under `set -o pipefail`):**
    - Export `GOARCH="$ARCH"` before calling `wails3 tool package -format deb` because `nfpm.yaml` expands `arch: ${GOARCH}`.
-   - Always verify the output `.deb`:
+   - **Trap:** Piping `dpkg-deb --contents "$deb" | grep -q ...` under `set -o pipefail` fails with `tar: stdout: write error` (`SIGPIPE`) when `grep -q` exits on first match. Capture into a variable first:
      ```bash
      dpkg-deb --info "$deb"
-     dpkg-deb --contents "$deb"
+     contents="$(dpkg-deb --contents "$deb")"
+     printf '%s\n' "$contents"
      test "$(dpkg-deb --field "$deb" Architecture)" = "$ARCH"
-     dpkg-deb --contents "$deb" | grep -q 'usr/local/bin/<binary>'
+     grep -q 'usr/local/bin/<binary>' <<< "$contents"
      ```
