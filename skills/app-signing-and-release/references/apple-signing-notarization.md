@@ -99,3 +99,9 @@ SIGN_IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" \
    spctl --assess -vvv --type open --context context:primary-signature "$DMG"
    ```
 7. Cleanup step (`if: always()`): `security delete-keychain "$KEYCHAIN" || true` and `rm -f "${RUNNER_TEMP}/certificate.p12" "${RUNNER_TEMP}"/AuthKey_*.p8`.
+
+## 3. Standalone Mach-O CLI Binaries (`.tar.gz`)
+
+- You cannot staple a notarization ticket onto raw Mach-O binaries or `.tar.gz` archives.
+- Instead: `codesign --force --options runtime --timestamp` each binary → `codesign --verify --strict` → zip the signed binaries with `ditto -c -k --keepParent` → `xcrun notarytool submit ... --wait` so Apple records their CDHashes for online Gatekeeper verification (removes Gatekeeper blocks for browser-downloaded tarballs and MDM checks).
+- **Trap:** Always repackage `.tar.gz` on macOS with `COPYFILE_DISABLE=1 tar -czf ...` so macOS does not embed `._*` AppleDouble metadata files inside the archive.
