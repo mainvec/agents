@@ -161,7 +161,7 @@ The Progress checkbox is the only task completion state; do not add a separate t
 - **Short-lived branches.** Merge small PRs into `main` often; rebase on `main` before merging; prefer squash merges.
 - **No long-lived umbrella branches.** Large efforts are split into child issues, each with its own branch, PR, and plan. A release's scope is its milestone (see Planning a Release), and decisions that span the children are decision records.
 - **No shared index files.** Do not maintain roadmap, registry, or plan-index files that every PR edits; milestones and labels are the index. Each plan and decision record is its own file, so concurrent PRs touch different files.
-- **Changelog.** If the repo generates its changelog from PR titles at release time, do not edit `CHANGELOG.md` in feature PRs. Otherwise add exactly one line under `Unreleased`.
+- **Changelog.** Never edit `CHANGELOG.md` in feature, fix, or perf PRs; changelogs are generated at release time from squash-merged Conventional Commit PR titles (using `git-cliff` or GitHub Release notes).
 - **Generated code.** Never hand-merge generated files. On conflict, take either side, rerun the generator, and commit the result. CI should verify generated output is current.
 - **Lockfiles.** Resolve by regenerating (`go mod tidy`, `npm install`), not by hand-editing.
 
